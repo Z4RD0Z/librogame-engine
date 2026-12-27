@@ -25,12 +25,16 @@ A powerful, feature-rich engine for creating interactive text-based adventures a
 
 ## 🚀 Quick Start
 
-1. **Clone the repository**
+1. **Download the latest release package**
+
+   Get the ready-to-use engine bundle from the [GitHub Releases page](https://github.com/Z4RD0Z/librogame-engine/releases/latest) and extract the `.zip` archive:
 
    ```bash
-   git clone https://github.com/Z4RD0Z/librogame-engine.git
+   unzip librogame-engine-*.zip -d librogame-engine
    cd librogame-engine
    ```
+
+   The release package contains the engine files (`index.html`, `js/`, `styles.css`, `story.json`, and `LICENSE`). No build process is required.
 
 2. **Add your audio files**
 
@@ -38,12 +42,7 @@ A powerful, feature-rich engine for creating interactive text-based adventures a
 
 3. **Customize your story**
 
-   Edit `story.json`, or write in Markdown and convert it with the bundled [Story Converter](https://z4rd0z.github.io/librogame-engine/tools/story-converter):
-
-   ```bash
-   python3 tools/story-converter/md2storyconvert.py \
-     tools/story-converter/story.md -o story.json
-   ```
+   Edit `story.json`, or write in Markdown and convert it with the [Story Converter](https://z4rd0z.github.io/librogame-engine/tools/story-converter). The converter is available as an online tool and is not included in the release package.
 
 4. **Launch the game**
 
@@ -51,7 +50,7 @@ A powerful, feature-rich engine for creating interactive text-based adventures a
    python -m http.server
    ```
 
-   Then open `http://localhost:8000`. No build process is required.
+   Then open `http://localhost:8000`.
 
 ## 📚 Documentation
 
