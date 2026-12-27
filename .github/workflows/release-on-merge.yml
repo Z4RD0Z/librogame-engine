@@ -5,8 +5,7 @@ on:
     types: [closed]
     branches: [master]
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: release-master
@@ -16,27 +15,30 @@ jobs:
   release:
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Compute next version
         id: version
         shell: bash
+        env:
+          MAJOR_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'major') }}
+          MINOR_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'minor') }}
+          FIX_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'fix') }}
         run: |
           set -euo pipefail
 
-          major_label="${{ contains(github.event.pull_request.labels.*.name, 'major') }}"
-          minor_label="${{ contains(github.event.pull_request.labels.*.name, 'minor') }}"
-          fix_label="${{ contains(github.event.pull_request.labels.*.name, 'fix') }}"
-
           selected_count=0
-          [[ "${major_label}" == "true" ]] && selected_count=$((selected_count + 1))
-          [[ "${minor_label}" == "true" ]] && selected_count=$((selected_count + 1))
-          [[ "${fix_label}" == "true" ]] && selected_count=$((selected_count + 1))
+          [[ "${MAJOR_LABEL}" == "true" ]] && selected_count=$((selected_count + 1))
+          [[ "${MINOR_LABEL}" == "true" ]] && selected_count=$((selected_count + 1))
+          [[ "${FIX_LABEL}" == "true" ]] && selected_count=$((selected_count + 1))
 
           if [[ "${selected_count}" -gt 1 ]]; then
             echo "Error: multiple version labels found. Use only one of: major, minor, fix."
@@ -44,11 +46,11 @@ jobs:
           fi
 
           bump_type=""
-          if [[ "${major_label}" == "true" ]]; then
+          if [[ "${MAJOR_LABEL}" == "true" ]]; then
             bump_type="major"
-          elif [[ "${minor_label}" == "true" ]]; then
+          elif [[ "${MINOR_LABEL}" == "true" ]]; then
             bump_type="minor"
-          elif [[ "${fix_label}" == "true" ]]; then
+          elif [[ "${FIX_LABEL}" == "true" ]]; then
             bump_type="fix"
           fi
 
@@ -90,16 +92,21 @@ jobs:
 
       - name: Update README version badge
         shell: bash
+        env:
+          NEXT_VERSION: ${{ steps.version.outputs.next_version }}
         run: |
           set -euo pipefail
-          next_version="${{ steps.version.outputs.next_version }}"
 
           sed -E -i \
-            "s/version-[0-9]+\.[0-9]+\.[0-9]+-blue\.svg/version-${next_version}-blue.svg/" \
+            "s/version-[0-9]+\.[0-9]+\.[0-9]+-blue\.svg/version-${NEXT_VERSION}-blue.svg/" \
             readme.md
 
       - name: Commit README update
         shell: bash
+        env:
+          BUMP_TYPE: ${{ steps.version.outputs.bump_type }}
+          NEXT_TAG: ${{ steps.version.outputs.next_tag }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -112,31 +119,35 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add readme.md
-          git commit -m "chore(release): ${{ steps.version.outputs.bump_type }} bump to ${{ steps.version.outputs.next_tag }}"
-          git push origin HEAD:master
+          git commit -m "chore(release): ${BUMP_TYPE} bump to ${NEXT_TAG}"
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:master
 
       - name: Create and push tag
         shell: bash
+        env:
+          NEXT_TAG: ${{ steps.version.outputs.next_tag }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          tag="${{ steps.version.outputs.next_tag }}"
 
-          git tag "${tag}"
-          git push origin "${tag}"
+          git tag "${NEXT_TAG}"
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "${NEXT_TAG}"
 
       - name: Create engine release archive
         id: archive
         shell: bash
+        env:
+          NEXT_TAG: ${{ steps.version.outputs.next_tag }}
         run: |
           set -euo pipefail
-          tag="${{ steps.version.outputs.next_tag }}"
-          archive="librogame-engine-${tag}.zip"
+          archive="librogame-engine-${NEXT_TAG}.zip"
 
           # Engine bundle only. Documentation (website/) and tools/ are
           # intentionally excluded from the release.
           zip -r "${archive}" index.html js/ styles.css story.json LICENSE
 
-          if unzip -Z1 "${archive}" | grep -qE '^(website|tools)/'; then
+          entries="$(unzip -Z1 "${archive}")"
+          if grep -qE '^(website|tools)/' <<< "${entries}"; then
             echo "ERROR: release archive contains documentation or tools"
             exit 1
           fi
@@ -145,12 +156,14 @@ jobs:
 
       - name: Generate SHA256 checksum
         shell: bash
+        env:
+          ARCHIVE: ${{ steps.archive.outputs.archive }}
         run: |
           set -euo pipefail
-          sha256sum "${{ steps.archive.outputs.archive }}" > SHA256SUMS.txt
+          sha256sum "${ARCHIVE}" > SHA256SUMS.txt
 
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ steps.version.outputs.next_tag }}
           name: Release ${{ steps.version.outputs.next_tag }}
